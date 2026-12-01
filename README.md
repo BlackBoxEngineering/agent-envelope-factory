@@ -63,17 +63,18 @@ the journal. The browser holds both the local journal and its demonstration repo
 
 ## Authority Flow
 
-The factory actors are defined in `src/factoryConfig.js`:
+The factory moves trolleys between eight bays and a truck. Its local robotics domain is `agentenvelope.factory / manufacturing-floor-a`. The optional hosted setup uses the operator’s portal domain, `factory-automation / logistic-control` in this example, with four delegates covering robot execution, planning, evidence and governance.
 
-- `DispatchAuthority`: issues the signed command.
-- `RobotBot`: executes the scoped `pickUp` action.
-- `WarehouseFeed` and `DockSafetyController`: provide independent location/safety evidence.
-- `GovernanceEvaluator`: evaluates legitimacy.
-- `LlmOperator`: AI run operator identity used for routed LLM proposals.
+| Who | What they do |
+| --- | --- |
+| Operator | A person starts the manual run. In AI Factory Run, the Bedrock-backed `LlmOperator` can request the same governed work. |
+| PlannerBot | Turns the operator’s goal into a pickup plan. If the trolley moves, it uses fresh location evidence to propose a new bay (`propose-reroute`). |
+| DispatchAuthority | Signs a command naming the robot, trolley, operation and bay. A change of bay needs a fresh command. |
+| RobotBot (`robot2`) | Drives to the signed bay and loads the trolley when the checks pass. In Live Shift the same robot uses `routeTrolley` to move parcel trolleys to their assigned destinations. |
+| Evidence authorities | `WarehouseFeed` and `DockSafetyController` each sign a statement about where the trolley is and whether it is free. The hosted evidence delegate covers `attest-location`. |
+| GovernanceEvaluator | Checks whether the signed command still makes sense on the floor. Its hosted delegate covers `repair-state` during recovery. |
 
-The basic command is `robot2.pickUp(trolley4, bay5)`. Bay 5 gives the operator a longer visible
-travel window in which to move trolley4. If trolley4 moves while RobotBot is travelling,
-the system requires fresh evidence and a corrected command before execution can continue.
+**One pickup.** Dispatch signs for RobotBot to collect `trolley4` from Bay 5. Move it to Bay 3 while the robot is travelling and the Bay 5 pickup stops. The robot’s own sighting is insufficient to reroute it. Once both evidence sources confirm Bay 3, PlannerBot revises the plan, Dispatch signs for Bay 3, and governance checks the replacement before RobotBot loads the truck. The Assurance journal records the blocked attempt and the replacement pickup separately.
 
 ## Manual Factory Run
 
@@ -90,16 +91,7 @@ This page should remain free of AI operator chat or Bedrock behavior.
 
 ## AI Factory Run
 
-The AI factory uses the same simulation and planning chain as the manual Factory Run. The only
-controller difference is who occupies the human operator seat:
-
-```text
-Factory Run:    human user  -> Planner Bot -> Dispatch -> Robot -> Evidence -> Governance
-AI Factory Run: LLM operator -> Planner Bot -> Dispatch -> Robot -> Evidence -> Governance
-```
-
-The LLM submits operator intent; it does not replace Planner Bot or any authority, execution,
-evidence, or governance actor.
+The AI factory uses the same [actors and pickup flow](#authority-flow) as the manual run. The LLM submits operator intent to PlannerBot. Dispatch, evidence and admission checks still apply.
 
 The left rail is the operator plane: operation state, Bedrock connection, docked chat, proposed
 action, intent history, and Red Spectre tests. The chat can still be popped out to another display.
